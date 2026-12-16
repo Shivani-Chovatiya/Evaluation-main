@@ -1,9 +1,10 @@
 import { Check, CheckCheck, Clock, LoaderCircle } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { MdArrowBack, MdAttachFile, MdDelete, MdFileCopy, MdImage, MdMic, MdPause, MdSend, MdVideocam } from 'react-icons/md';
+import { MdArrowBack, MdAttachFile, MdDelete, MdFileCopy,MdEmojiEmotions, MdImage, MdMic, MdPause, MdSend, MdVideocam } from 'react-icons/md';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '~/components/ui/button';
+import { EmojiPicker } from '~/components/EmojiPicker';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '~/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '~/components/ui/dropdown-menu';
 import { Skeleton } from '~/components/ui/skeleton';
@@ -35,6 +36,7 @@ export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 	const videoRef = useRef<HTMLInputElement>(null);
 	const [newMessage, setNewMessage] = useState('');
 	const [editingId, setEditingId] = useState<string | null>(null);
+	const [showEmojiPicker, setShowEmojiPicker] = useState(false)
 	const partner = chat.partner;
 	const online = !!partner && (onlineUsers.has(partner._id) || !!partner.online);
 
@@ -240,6 +242,25 @@ export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 	// leaving the chat cancels an edit
 	useEffect(() => stopEdit(), [chat._id]);
 
+	// Insert emoji at the current cursor position in the textarea
+const insertEmoji = (emoji: string) => {
+	const el = messageInputRef.current;
+	if (!el) {
+		setNewMessage((prev) => prev + emoji);
+		return;
+	}
+	const start = el.selectionStart ?? newMessage.length;
+	const end = el.selectionEnd ?? newMessage.length;
+	const next = newMessage.slice(0, start) + emoji + newMessage.slice(end);
+	setNewMessage(next);
+	// restore focus and place cursor after the inserted emoji
+	requestAnimationFrame(() => {
+		el.focus();
+		const pos = start + emoji.length;
+		el.setSelectionRange(pos, pos);
+	});
+	if (!editingId && next.trim()) notifyTyping();
+};
 	const handleEnterSend = async () => {
 		if (editingId) {
 			if (newMessage.trim() && (await edit(editingId, newMessage))) stopEdit();
@@ -463,6 +484,25 @@ export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 					onPaste={handlePaste}
 					leading={
 						<>
+						{/* Emoji picker */}
+<div className='relative'>
+	<Button
+		variant='ghost'
+		size='icon'
+		type='button'
+		aria-label='Open emoji picker'
+		title='Emoji'
+		aria-expanded={showEmojiPicker}
+		aria-haspopup='dialog'
+		onClick={() => setShowEmojiPicker((v) => !v)}
+		className={composerIconClass}
+	>
+		<MdEmojiEmotions />
+	</Button>
+	{showEmojiPicker && (
+		<EmojiPicker onSelect={insertEmoji} onClose={() => setShowEmojiPicker(false)} />
+	)}
+</div>
 							<DropdownMenu>
 								<DropdownMenuTrigger asChild>
 									<Button variant='ghost' size='icon' type='button' aria-label='Attach a file' title='Attach a file' className={composerIconClass}>
