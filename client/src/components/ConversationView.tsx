@@ -1,4 +1,4 @@
-import { Check, CheckCheck, Clock, LoaderCircle } from 'lucide-react';
+import { Check, CheckCheck, Clock, Edit, LoaderCircle, SmilePlus } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MdArrowBack, MdAttachFile, MdDelete, MdFileCopy,MdEmojiEmotions, MdImage, MdMic, MdPause, MdSend, MdVideocam } from 'react-icons/md';
 import { useNavigate } from 'react-router-dom';
@@ -27,7 +27,7 @@ export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 	const navigate = useNavigate();
 	const { user } = useAuth();
 	const { onlineUsers } = useSocket();
-	const { messages, uploads, loading, error, partnerTyping, send, sendFiles, retry, notifyTyping, edit } = useConversation(chat._id);
+	const { messages, uploads, loading, error, partnerTyping, send, sendFiles, retry, notifyTyping, edit,react } = useConversation(chat._id);
 	const bottomRef = useRef<HTMLDivElement>(null);
 	const stickToBottom = useRef(true);
 	const messageInputRef = useRef<HTMLTextAreaElement>(null);
@@ -39,7 +39,7 @@ export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 	const [showEmojiPicker, setShowEmojiPicker] = useState(false)
 	const partner = chat.partner;
 	const online = !!partner && (onlineUsers.has(partner._id) || !!partner.online);
-
+const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '👏'];
 	// Follow new messages, unless the reader scrolled up (their own messages always scroll down)
 	useLayoutEffect(() => {
 		const el = bottomRef.current;
@@ -371,10 +371,70 @@ const insertEmoji = (emoji: string) => {
 										<p className={`mt-1 flex items-center justify-end gap-1 text-right text-[10px] ${isUserMessage ? 'text-black/60' : 'text-gray-400'}`}>
 											{isUserMessage && msg.content && msg.status !== 'sending' && msg.status !== 'failed' && Date.now() - new Date(msg.createdAt).getTime() < 15 * 60 * 1000 && (
 												<button type='button' onClick={() => startEdit(msg._id, msg.content)} className='mr-1 underline'>
-													Edit
+													<Edit className='inline h-3 w-3' />
 												</button>
 											)}
 											{msg.editedAt && <span>edited</span>}
+											{/* Reactions */}
+{(() => {
+	const reactions = msg.reactions || [];
+	const grouped = new Map<string, { count: number; mine: boolean }>();
+	for (const r of reactions) {
+		const g = grouped.get(r.emoji) || { count: 0, mine: false };
+		g.count += 1;
+		if (r.userId === user?._id) g.mine = true;
+		grouped.set(r.emoji, g);
+	}
+	const myEmoji = reactions.find((r) => r.userId === user?._id)?.emoji ?? null;
+
+	return (
+		<div className={`mt-1 flex flex-wrap items-center gap-1 ${isUserMessage ? 'justify-end' : 'justify-start'}`}>
+			{[...grouped.entries()].map(([emoji, { count, mine }]) => (
+				<button
+					key={emoji}
+					type="button"
+					onClick={() => react(msg._id, mine ? null : emoji)}
+					className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-xs transition-colors ${
+						mine
+							? 'border-purple-400 bg-purple-100 text-black'
+							: 'border-gray-200 bg-white/80 text-gray-700 hover:bg-gray-50'
+					}`}
+					title={mine ? 'Remove reaction' : 'Add reaction'}
+				>
+					<span>{emoji}</span>
+					{count > 1 && <span className="font-medium">{count}</span>}
+				</button>
+			))}
+
+			{/* React picker */}
+			<div className="relative group">
+				<button
+					type="button"
+					className="rounded-full border border-transparent px-1.5 py-0.5 text-xs text-black  transition-opacity border-gray-200  "
+					aria-label="Add reaction"
+					title="React"
+				>
+					<SmilePlus className="h-3.5 w-3.5" />
+				</button>
+				<div className="absolute bottom-full left-1/2 z-20 mb-1 hidden -translate-x-1/2 gap-0.5 rounded-full border border-gray-200 bg-white p-1 shadow-lg group-hover:flex group-focus-within:flex">
+					{REACTION_EMOJIS.map((emoji) => (
+						<button
+							key={emoji}
+							type="button"
+							className={`flex h-8 w-8 items-center justify-center rounded-full text-base hover:bg-purple-50 ${
+								myEmoji === emoji ? 'bg-purple-100 ring-1 ring-purple-400' : ''
+							}`}
+							onClick={() => react(msg._id, myEmoji === emoji ? null : emoji)}
+							aria-label={`React with ${emoji}`}
+						>
+							{emoji}
+						</button>
+					))}
+				</div>
+			</div>
+		</div>
+	);
+})()}
 											<span>{formatClock(msg.createdAt)}</span>
 											{isUserMessage && (
 												<span>
@@ -390,6 +450,7 @@ const insertEmoji = (emoji: string) => {
 												</span>
 											)}
 										</p>
+										
 									</div>
 								</div>
 							);

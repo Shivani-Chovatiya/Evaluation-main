@@ -211,5 +211,30 @@ export const useConversation = (chatId: string) => {
 	}, [socket, chatId]);
 	useEffect(() => () => clearTimeout(stopTimer.current), [chatId]);
 
-	return { messages, uploads, loading, error, partnerTyping, send, sendFiles, retry, notifyTyping, edit };
+
+	const applyReaction = useCallback((msg: Message) => {
+	setMessages((prev) => prev.map((m) => (m._id === msg._id ? { ...m, reactions: msg.reactions || [] } : m)));
+}, []);
+useSocketEvent<Message>('messageReaction', applyReaction);
+
+const react = useCallback(
+	async (messageId: string, emoji: string | null) => {
+		try {
+			if (emoji === null) {
+				const { data } = await api.delete(`/messages/${messageId}/react`);
+				applyReaction(data.message);
+			} else {
+				const { data } = await api.post(`/messages/${messageId}/react`, { emoji });
+				applyReaction(data.message);
+			}
+			return true;
+		} catch (err) {
+			toast.error(errorMessage(err, 'Could not update reaction'));
+			return false;
+		}
+	},
+	[applyReaction]
+);
+
+	return { messages, uploads, loading, error, partnerTyping, send, sendFiles, retry, notifyTyping, edit,react };
 };

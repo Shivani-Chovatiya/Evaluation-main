@@ -17,10 +17,27 @@ export interface Attachment {
 	size?: number;
 }
 
+// export interface Message {
+	// _id: string;
+	// chat: string;
+	// /** the sender's user id */
+	// sender: string;
+	// content: string;
+	// attachments?: Attachment[];
+	// type?: 'text';
+	// status: MessageStatus;
+	// createdAt: string;
+	// editedAt?: string | null;
+// }
+
+export interface Reaction {
+	userId: string;
+	emoji: string;
+}
+
 export interface Message {
 	_id: string;
 	chat: string;
-	/** the sender's user id */
 	sender: string;
 	content: string;
 	attachments?: Attachment[];
@@ -28,6 +45,7 @@ export interface Message {
 	status: MessageStatus;
 	createdAt: string;
 	editedAt?: string | null;
+	reactions?: Reaction[];
 }
 
 export interface Partner extends User {
