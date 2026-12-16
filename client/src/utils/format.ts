@@ -17,6 +17,15 @@ export const formatListTime = (date?: string | Date) => {
 	return d.toLocaleDateString([], { day: '2-digit', month: '2-digit', year: '2-digit' });
 };
 
+/** "last seen today at 14:05", with the same day wording as the chat list */
+export const formatLastSeen = (date: string | Date) => {
+	const d = new Date(date);
+	const today = startOfToday();
+	if (d.getTime() >= today) return `last seen today at ${formatClock(d)}`;
+	const day = formatListTime(d);
+	return `last seen ${day === 'Yesterday' ? 'yesterday' : day} at ${formatClock(d)}`;
+};
+
 /** The label of a day separator inside a conversation */
 export const formatDayLabel = (date: string | Date) => {
 	const d = new Date(date);

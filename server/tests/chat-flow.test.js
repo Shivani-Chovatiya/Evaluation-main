@@ -163,3 +163,21 @@ test('a message older than 15 minutes cannot be edited', async () => {
 	await Message.collection.updateOne({ _id: new (require('mongoose').Types.ObjectId)(id) }, { $set: { createdAt: new Date(Date.now() - 16 * 60 * 1000) } });
 	assert.equal((await t.api('PATCH', `/messages/${id}`, { token: ann.token, body: { content: 'late' } })).status, 403);
 });
+
+test('when someone goes offline, their partner gets the last seen time', async () => {
+	const dan = await t.register('Dan');
+	const eve = await t.register('Eve');
+	await t.api('POST', '/chats', { token: dan.token, body: { userId: eve.user._id } });
+	const d = await t.socketFor(dan.token);
+	const online = t.waitFor(d, 'isOnline');
+	const e = await t.socketFor(eve.token);
+	assert.equal((await online).online, true);
+
+	const offline = t.waitFor(d, 'isOnline');
+	e.close();
+	const event = await offline;
+	assert.equal(event.online, false);
+	assert.ok(event.lastSeenAt);
+	const { body } = await t.api('GET', '/chats', { token: dan.token });
+	assert.equal(body.chats[0].partner.lastSeenAt, event.lastSeenAt);
+});

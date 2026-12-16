@@ -72,6 +72,13 @@ export const useChatInbox = (openChatId?: string) => {
 		socket?.emit(looking ? 'messages_read' : 'message_delivered', { chatId: msg.chat, messageIds: [msg._id] });
 	});
 
+	// keeps "online" and "last seen" of each partner up to date
+	useSocketEvent<{ userId: string; online: boolean; lastSeenAt?: string }>('isOnline', ({ userId, online, lastSeenAt }) =>
+		update((chats) =>
+			chats.map((c) => (c.partner?._id === userId ? { ...c, partner: { ...c.partner, online, lastSeenAt: lastSeenAt ?? c.partner.lastSeenAt } } : c))
+		)
+	);
+
 	// the preview changes if the edited message is the last one
 	useSocketEvent<Message>('messageEdited', (msg) =>
 		update((chats) => chats.map((c) => (c._id === msg.chat && c.lastMessage?._id === msg._id ? { ...c, lastMessage: { ...c.lastMessage, content: msg.content } } : c)))
