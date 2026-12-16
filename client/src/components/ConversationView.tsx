@@ -46,6 +46,25 @@ export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 		if (stickToBottom.current || last?.sender === user?._id) el.scrollTop = el.scrollHeight;
 	}, [messages, uploads, partnerTyping, loading, user?._id]);
 
+	// ---- "New messages" button for a reader who has scrolled up ----
+	const [newCount, setNewCount] = useState(0);
+	const newestSeen = useRef(0);
+
+	useEffect(() => {
+		if (loading) {
+			newestSeen.current = 0;
+			stickToBottom.current = true;
+			setNewCount(0);
+			return;
+		}
+		// only the partner's messages count, never my own
+		const fresh = messages.filter((m) => m.sender !== user?._id && new Date(m.createdAt).getTime() > newestSeen.current);
+		if (!stickToBottom.current && fresh.length) setNewCount((n) => n + fresh.length);
+		if (messages.length) newestSeen.current = Math.max(newestSeen.current, ...messages.map((m) => new Date(m.createdAt).getTime()));
+	}, [messages, loading, user?._id]);
+
+	const scrollToBottom = () => bottomRef.current?.scrollTo({ top: bottomRef.current.scrollHeight, behavior: 'smooth' });
+
 	// ---- Voice notes ----
 	// Recorded in the browser's own format (WebM in Chrome, MP4 in Safari) and named so, so it plays everywhere.
 	const [recording, setRecording] = useState(false);
@@ -265,6 +284,7 @@ export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 				onScroll={(e) => {
 					const el = e.currentTarget;
 					stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+					if (stickToBottom.current) setNewCount(0);
 				}}
 				style={{ scrollbarWidth: 'thin', scrollbarColor: '#641368 #f3e8ff' }}
 			>
@@ -372,6 +392,18 @@ export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 					</div>
 				)}
 			</div>
+
+			{newCount > 0 && (
+				<div className='relative z-10 h-0'>
+					<button
+						type='button'
+						onClick={scrollToBottom}
+						className='absolute bottom-3 right-4 rounded-full bg-purple-600 px-4 py-2 text-sm font-medium text-white shadow-lg hover:bg-purple-700'
+					>
+						↓ {newCount} new {newCount === 1 ? 'message' : 'messages'}
+					</button>
+				</div>
+			)}
 
 			{/* Typing indicator bar, just above the input */}
 			{partnerTyping && (
