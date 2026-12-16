@@ -174,6 +174,26 @@ export const useConversation = (chatId: string) => {
 		[setStatus, emitText]
 	);
 
+	/** Puts the new text into a message that is on screen (messages that are not loaded are left alone) */
+	const applyEdit = useCallback((msg: Message) => {
+		setMessages((prev) => prev.map((m) => (m._id === msg._id ? { ...m, content: msg.content, editedAt: msg.editedAt } : m)));
+	}, []);
+	useSocketEvent<Message>('messageEdited', applyEdit);
+
+	const edit = useCallback(
+		async (id: string, content: string) => {
+			try {
+				const { data } = await api.patch(`/messages/${id}`, { content });
+				applyEdit(data.message);
+				return true;
+			} catch (err) {
+				toast.error(errorMessage(err, 'Could not edit the message'));
+				return false;
+			}
+		},
+		[applyEdit]
+	);
+
 	// "typing…" for the partner: sent at most every 2.5 s while I type, and "stopTyping" 2 s after the last key
 	const lastTypingSent = useRef(0);
 	const stopTimer = useRef<ReturnType<typeof setTimeout>>();
@@ -191,5 +211,5 @@ export const useConversation = (chatId: string) => {
 	}, [socket, chatId]);
 	useEffect(() => () => clearTimeout(stopTimer.current), [chatId]);
 
-	return { messages, uploads, loading, error, partnerTyping, send, sendFiles, retry, notifyTyping };
+	return { messages, uploads, loading, error, partnerTyping, send, sendFiles, retry, notifyTyping, edit };
 };

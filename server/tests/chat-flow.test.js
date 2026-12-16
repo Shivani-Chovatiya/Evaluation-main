@@ -136,3 +136,30 @@ test('attachments: upload, share, and refuse a file a browser could run', async 
 test('a socket without a valid token is refused', async () => {
 	await assert.rejects(t.socketFor('not-a-token'));
 });
+
+test('the sender can edit a message and both sides see it live; others cannot', async () => {
+	const b = await t.socketFor(bob.token);
+	const id = '65f000000000000000000013';
+	const a = await t.socketFor(ann.token);
+	await new Promise((r) => a.emit('newMessage', { chatId, message: 'typo', _id: id }, r));
+
+	const live = t.waitFor(b, 'messageEdited');
+	const ok = await t.api('PATCH', `/messages/${id}`, { token: ann.token, body: { content: ' changed ' } });
+	assert.equal(ok.status, 200);
+	assert.equal((await live).content, 'changed');
+	assert.ok(ok.body.message.editedAt);
+
+	const chats = await t.api('GET', '/chats', { token: bob.token });
+	assert.equal(chats.body.chats[0].lastMessage.content, 'changed');
+
+	assert.equal((await t.api('PATCH', `/messages/${id}`, { token: bob.token, body: { content: 'no' } })).status, 403);
+	assert.equal((await t.api('PATCH', `/messages/${id}`, { token: cat.token, body: { content: 'no' } })).status, 404);
+	assert.equal((await t.api('PATCH', `/messages/${id}`, { token: ann.token, body: { content: '  ' } })).status, 400);
+});
+
+test('a message older than 15 minutes cannot be edited', async () => {
+	const Message = require('../src/models/message.model');
+	const id = '65f000000000000000000013';
+	await Message.collection.updateOne({ _id: new (require('mongoose').Types.ObjectId)(id) }, { $set: { createdAt: new Date(Date.now() - 16 * 60 * 1000) } });
+	assert.equal((await t.api('PATCH', `/messages/${id}`, { token: ann.token, body: { content: 'late' } })).status, 403);
+});

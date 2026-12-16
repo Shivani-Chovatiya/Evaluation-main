@@ -26,7 +26,7 @@ export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 	const navigate = useNavigate();
 	const { user } = useAuth();
 	const { onlineUsers } = useSocket();
-	const { messages, uploads, loading, error, partnerTyping, send, sendFiles, retry, notifyTyping } = useConversation(chat._id);
+	const { messages, uploads, loading, error, partnerTyping, send, sendFiles, retry, notifyTyping, edit } = useConversation(chat._id);
 	const bottomRef = useRef<HTMLDivElement>(null);
 	const stickToBottom = useRef(true);
 	const messageInputRef = useRef<HTMLTextAreaElement>(null);
@@ -34,6 +34,7 @@ export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 	const fileRef = useRef<HTMLInputElement>(null);
 	const videoRef = useRef<HTMLInputElement>(null);
 	const [newMessage, setNewMessage] = useState('');
+	const [editingId, setEditingId] = useState<string | null>(null);
 	const partner = chat.partner;
 	const online = !!partner && (onlineUsers.has(partner._id) || !!partner.online);
 
@@ -206,7 +207,25 @@ export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 		if (others.length) sendFiles(others, 'Files');
 	};
 
-	const handleEnterSend = () => {
+	const startEdit = (id: string, content: string) => {
+		setEditingId(id);
+		setNewMessage(content);
+		messageInputRef.current?.focus();
+	};
+
+	const stopEdit = () => {
+		setEditingId(null);
+		setNewMessage('');
+	};
+
+	// leaving the chat cancels an edit
+	useEffect(() => stopEdit(), [chat._id]);
+
+	const handleEnterSend = async () => {
+		if (editingId) {
+			if (newMessage.trim() && (await edit(editingId, newMessage))) stopEdit();
+			return;
+		}
 		sendStagedFiles();
 		if (newMessage.trim()) {
 			send(newMessage);
@@ -309,6 +328,12 @@ export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 										{/* A very long word (or link) breaks inside the bubble instead of running out of it */}
 										{msg.content && <LinkifiedText className='whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere] sm:text-base' text={msg.content.trim()} />}
 										<p className={`mt-1 flex items-center justify-end gap-1 text-right text-[10px] ${isUserMessage ? 'text-black/60' : 'text-gray-400'}`}>
+											{isUserMessage && msg.content && msg.status !== 'sending' && msg.status !== 'failed' && Date.now() - new Date(msg.createdAt).getTime() < 15 * 60 * 1000 && (
+												<button type='button' onClick={() => startEdit(msg._id, msg.content)} className='mr-1 underline'>
+													Edit
+												</button>
+											)}
+											{msg.editedAt && <span>edited</span>}
 											<span>{formatClock(msg.createdAt)}</span>
 											{isUserMessage && (
 												<span>
@@ -385,6 +410,14 @@ export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 						))}
 					</div>
 				)}
+				{editingId && (
+					<div className='mb-2 flex items-center justify-between rounded-lg bg-purple-50 px-3 py-1.5 text-sm text-purple-800'>
+						<span>Editing message</span>
+						<button type='button' onClick={stopEdit} className='font-medium underline'>
+							Cancel
+						</button>
+					</div>
+				)}
 				<ChatComposer
 					textareaRef={messageInputRef}
 					placeholder='Type a message'
@@ -392,7 +425,7 @@ export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 					value={newMessage}
 					onChange={(e) => {
 						setNewMessage(e.target.value);
-						if (e.target.value.trim()) notifyTyping();
+						if (!editingId && e.target.value.trim()) notifyTyping();
 					}}
 					onSend={handleEnterSend}
 					onPaste={handlePaste}
@@ -440,7 +473,7 @@ export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 							<Button type='button' aria-label='Send voice message' title='Send voice message' onClick={() => stopRecording(true)} className={composerActionClass}>
 								<MdSend className='ml-0.5' />
 							</Button>
-						) : newMessage.trim() || stagedFiles.length > 0 ? (
+						) : editingId || newMessage.trim() || stagedFiles.length > 0 ? (
 							<Button type='button' aria-label='Send message' title='Send message' onClick={handleEnterSend} className={composerActionClass}>
 								<MdSend className='ml-0.5' />
 							</Button>
